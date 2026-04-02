@@ -58,6 +58,7 @@ class GEE2_Bridge {
 		$page_renderer  = new GEE2_Page_Renderer();
 		$data_extractor = new GEE2_Data_Extractor();
 		$sync_tracker   = new GEE2_Sync_Tracker();
+		$asset_streamer = null;
 
 		if ( ! $api_client ) {
 			return array(
@@ -66,6 +67,8 @@ class GEE2_Bridge {
 				'error' => 'Plugin is not configured. Please set the endpoint URL and API key.',
 			);
 		}
+
+		$asset_streamer = new GEE2_Asset_Streamer( $api_client );
 
 		// Step 1: Gather site info and initiate sync job.
 		$site_data = $data_extractor->extract_site_data();
@@ -118,6 +121,15 @@ class GEE2_Bridge {
 			$rendered  = $page_renderer->render_page( $post_id );
 			$page_meta = $data_extractor->extract_page_data( $post_id );
 
+			// Extract and upload assets.
+			$assets    = $asset_streamer->extract_assets( $rendered['html'], $rendered['css'] );
+			$asset_map = array();
+			if ( ! empty( $assets ) ) {
+				$asset_map       = $asset_streamer->upload_page_assets( $assets );
+				$rendered['html'] = $asset_streamer->rewrite_urls( $rendered['html'], $asset_map );
+				$rendered['css']  = $asset_streamer->rewrite_urls( $rendered['css'], $asset_map );
+			}
+
 			$page_payload = array_merge( $page_meta, $rendered );
 
 			$send_result = $api_client->send_page( $job_id, $page_payload );
@@ -158,6 +170,9 @@ class GEE2_Bridge {
 				'error' => 'Failed to complete sync: ' . ( $complete_result['error'] ?? 'Unknown error' ),
 			);
 		}
+
+		// Clean up temp asset files.
+		$asset_streamer->cleanup();
 
 		// Update last sync timestamp.
 		$settings                = get_option( 'gee2_bridge_settings', array() );

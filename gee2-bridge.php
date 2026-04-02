@@ -103,3 +103,11 @@ add_action(
 		$bridge->init();
 	}
 );
+
+// Initialize background processor (registers WP-Cron hook).
+new GEE2_Background_Processor();
+
+// Register WP-CLI commands.
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once GEE2_BRIDGE_PATH . 'includes/class-gee2-cli-commands.php';
+}

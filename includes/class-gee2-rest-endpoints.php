@@ -92,6 +92,44 @@ class GEE2_REST_Endpoints {
 				'permission_callback' => array( $this, 'check_permissions' ),
 			)
 		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/background-sync',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'handle_background_sync' ),
+				'permission_callback' => array( $this, 'check_permissions' ),
+				'args'                => array(
+					'mode' => array(
+						'type'              => 'string',
+						'enum'              => array( 'full', 'incremental' ),
+						'default'           => 'full',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/background-status',
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'handle_background_status' ),
+				'permission_callback' => array( $this, 'check_permissions' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/cancel-sync',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'handle_cancel_sync' ),
+				'permission_callback' => array( $this, 'check_permissions' ),
+			)
+		);
 	}
 
 	/**
@@ -163,6 +201,51 @@ class GEE2_REST_Endpoints {
 		);
 
 		return new \WP_REST_Response( $response, 200 );
+	}
+
+	/**
+	 * Handle background sync request.
+	 *
+	 * Starts a background (WP-Cron) sync instead of synchronous.
+	 *
+	 * @param \WP_REST_Request $request REST request object.
+	 * @return \WP_REST_Response
+	 */
+	public function handle_background_sync( \WP_REST_Request $request ): \WP_REST_Response {
+		$mode      = $request->get_param( 'mode' ) ?? 'full';
+		$processor = new GEE2_Background_Processor();
+		$result    = $processor->enqueue_sync( $mode );
+
+		return new \WP_REST_Response( $result, $result['ok'] ? 200 : 400 );
+	}
+
+	/**
+	 * Handle background status request.
+	 *
+	 * Returns the current background sync progress.
+	 *
+	 * @param \WP_REST_Request $request REST request object.
+	 * @return \WP_REST_Response
+	 */
+	public function handle_background_status( \WP_REST_Request $request ): \WP_REST_Response {
+		$processor = new GEE2_Background_Processor();
+
+		return new \WP_REST_Response( array( 'ok' => true, 'data' => $processor->get_status() ) );
+	}
+
+	/**
+	 * Handle cancel sync request.
+	 *
+	 * Cancels a running background sync.
+	 *
+	 * @param \WP_REST_Request $request REST request object.
+	 * @return \WP_REST_Response
+	 */
+	public function handle_cancel_sync( \WP_REST_Request $request ): \WP_REST_Response {
+		$processor = new GEE2_Background_Processor();
+		$processor->cancel();
+
+		return new \WP_REST_Response( array( 'ok' => true ) );
 	}
 
 	/**
